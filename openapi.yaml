@@ -1,0 +1,434 @@
+openapi: 3.0.3
+info:
+  title: SIEX-Inventario API
+  description: >
+    Contrato de servicios REST del sistema de control de equipos de seguridad
+    e inventario del Parque de Aventuras San Ignacio Extremo (Unidad 3 del
+    informe de Arquitectura Empresarial · TOGAF ADM). Monolito modular,
+    versionado en ruta /api/v1, JWT Bearer (15 min), errores Problem Details
+    (RFC 9457) e Idempotency-Key para la cola sin conexión (RF14).
+  version: 1.0.0
+servers:
+  - url: https://siex.sanignacioextremo.pe/api/v1
+    description: Producción (VPS, Fase D)
+  - url: http://localhost:8080/api/v1
+    description: Prototipo / desarrollo local
+tags:
+  - { name: Seguridad, description: RF01 }
+  - { name: Catálogo, description: RF02–RF03 }
+  - { name: Solicitudes, description: RF04 }
+  - { name: Asignaciones, description: RF05–RF06 }
+  - { name: Daños, description: RF07 }
+  - { name: Movimientos, description: RF08 }
+  - { name: Inventario, description: RF09–RF11 }
+  - { name: Reportes, description: RF12–RF13 }
+security:
+  - bearerAuth: []
+paths:
+  /auth/login:
+    post:
+      tags: [Seguridad]
+      summary: Iniciar sesión (RF01)
+      security: []
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/LoginRequest' } } }
+      responses:
+        '200': { description: Token JWT emitido, content: { application/json: { schema: { $ref: '#/components/schemas/LoginResponse' } } } }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+  /usuarios:
+    get:
+      tags: [Seguridad]
+      summary: Lista de usuarios (solo Administrador)
+      responses:
+        '200': { description: Usuarios, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Usuario' } } } } }
+        '403': { $ref: '#/components/responses/Prohibido' }
+    post:
+      tags: [Seguridad]
+      summary: Registrar usuario (RF01)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/UsuarioNuevo' } } }
+      responses:
+        '201': { description: Usuario creado, content: { application/json: { schema: { $ref: '#/components/schemas/Usuario' } } } }
+        '409': { $ref: '#/components/responses/Conflicto' }
+  /tipos-equipo:
+    get:
+      tags: [Catálogo]
+      summary: Tipos de equipo y stock mínimo (RF03)
+      responses:
+        '200': { description: Tipos, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/TipoEquipo' } } } } }
+  /tipos-equipo/{id}:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    patch:
+      tags: [Catálogo]
+      summary: Actualiza stock mínimo / vida útil (RF03)
+      requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/TipoEquipo' } } } }
+      responses: { '200': { description: Tipo actualizado } }
+  /equipos:
+    get:
+      tags: [Catálogo]
+      summary: Catálogo con filtros por tipo, estado y búsqueda (RF02)
+      parameters:
+        - { name: tipoId, in: query, schema: { type: integer } }
+        - { name: estado, in: query, schema: { $ref: '#/components/schemas/EstadoEquipo' } }
+        - { name: q, in: query, schema: { type: string } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200': { description: Página de equipos, content: { application/json: { schema: { $ref: '#/components/schemas/PaginaEquipos' } } } }
+    post:
+      tags: [Catálogo]
+      summary: Registrar equipo; genera código QR único EQ-NNN (RF02)
+      parameters: [ { $ref: '#/components/parameters/IdempotencyKey' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/EquipoNuevo' } } }
+      responses:
+        '201': { description: Equipo creado, content: { application/json: { schema: { $ref: '#/components/schemas/Equipo' } } } }
+  /equipos/{codigoQR}:
+    parameters: [ { $ref: '#/components/parameters/CodigoQR' } ]
+    get:
+      tags: [Catálogo]
+      summary: Consultar equipo por QR (RF02)
+      responses:
+        '200': { description: Equipo, content: { application/json: { schema: { $ref: '#/components/schemas/Equipo' } } } }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+  /equipos/{codigoQR}/danos:
+    parameters: [ { $ref: '#/components/parameters/CodigoQR' } ]
+    post:
+      tags: [Daños]
+      summary: Reportar daño; bloquea la reasignación EN_MANTENIMIENTO (RF07, PA1)
+      parameters: [ { $ref: '#/components/parameters/IdempotencyKey' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/DanoNuevo' } } }
+      responses:
+        '201': { description: Daño registrado, content: { application/json: { schema: { $ref: '#/components/schemas/Dano' } } } }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+  /solicitudes:
+    post:
+      tags: [Solicitudes]
+      summary: El instructor solicita equipos por tipo y cantidad (RF04)
+      parameters: [ { $ref: '#/components/parameters/IdempotencyKey' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/SolicitudNueva' } } }
+      responses:
+        '201': { description: Solicitud creada, content: { application/json: { schema: { $ref: '#/components/schemas/Solicitud' } } } }
+    get:
+      tags: [Solicitudes]
+      summary: Solicitudes por estado
+      parameters: [ { name: estado, in: query, schema: { type: string, enum: [PENDIENTE, ATENDIDA, ANULADA] } } ]
+      responses:
+        '200': { description: Solicitudes }
+  /asignaciones:
+    post:
+      tags: [Asignaciones]
+      summary: Asigna equipos escaneados a una solicitud; registra movimiento SALIDA (RF05)
+      parameters: [ { $ref: '#/components/parameters/IdempotencyKey' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/AsignacionNueva' } } }
+      responses:
+        '201':
+          description: Asignación creada
+          headers: { Location: { schema: { type: string } } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/Asignacion' } } }
+        '409': { $ref: '#/components/responses/Conflicto' }
+        '422': { $ref: '#/components/responses/Invalido' }
+  /asignaciones/{id}/devolucion:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      tags: [Asignaciones]
+      summary: Registra la devolución y el estado de retorno por equipo (RF06)
+      parameters: [ { $ref: '#/components/parameters/IdempotencyKey' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/DevolucionNueva' } } }
+      responses:
+        '200': { description: Devolución registrada }
+        '422': { $ref: '#/components/responses/Invalido' }
+  /movimientos:
+    get:
+      tags: [Movimientos]
+      summary: Historial inmutable por QR, tipo y rango de fechas (RF08)
+      parameters:
+        - { name: codigoQR, in: query, schema: { type: string } }
+        - { name: tipo, in: query, schema: { $ref: '#/components/schemas/TipoMovimiento' } }
+        - { name: desde, in: query, schema: { type: string, format: date } }
+        - { name: hasta, in: query, schema: { type: string, format: date } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200': { description: Movimientos }
+  /inventario:
+    get:
+      tags: [Inventario]
+      summary: Stock en tiempo real por tipo y estado, calculado desde EQUIPO (RF09, PA3)
+      responses:
+        '200': { description: Inventario, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/StockTipo' } } } } }
+  /auditorias:
+    post:
+      tags: [Inventario]
+      summary: Inicia una auditoría por escaneo (RF10)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [nombre], properties: { nombre: { type: string, example: 'Auditoría diciembre' } } } } }
+      responses: { '201': { description: Auditoría creada } }
+  /auditorias/{id}/conteos:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      tags: [Inventario]
+      summary: Registra un escaneo del conteo físico (RF10)
+      parameters: [ { $ref: '#/components/parameters/IdempotencyKey' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [codigoQR], properties: { codigoQR: { type: string, example: EQ-001 } } } } }
+      responses: { '202': { description: Conteo aceptado para procesamiento } }
+  /auditorias/{id}/cierre:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      tags: [Inventario]
+      summary: Cierra la auditoría y calcula diferencias (RF10)
+      responses:
+        '200': { description: Diferencias calculadas, content: { application/json: { schema: { $ref: '#/components/schemas/ResultadoAuditoria' } } } }
+  /auditorias/{id}/ajustes/{ajusteId}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - { name: ajusteId, in: path, required: true, schema: { type: integer } }
+    patch:
+      tags: [Inventario]
+      summary: Aprueba un ajuste de inventario (RF11, solo Administrador)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [aprobar], properties: { aprobar: { type: boolean, example: true } } } } }
+      responses:
+        '200': { description: Ajuste aplicado }
+        '403': { $ref: '#/components/responses/Prohibido' }
+  /alertas:
+    get:
+      tags: [Reportes]
+      summary: Alertas de stock mínimo, devoluciones vencidas y daños (RF12)
+      responses:
+        '200': { description: Alertas activas, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Alerta' } } } } }
+  /reportes/perdidas:
+    get:
+      tags: [Reportes]
+      summary: Reporte de pérdidas, reposiciones y KPI (RF13)
+      parameters: [ { name: formato, in: query, schema: { type: string, enum: [json, pdf, xlsx], default: json } } ]
+      responses:
+        '200': { description: Reporte generado }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: integer } }
+    CodigoQR: { name: codigoQR, in: path, required: true, schema: { type: string }, example: EQ-001 }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: UUID generado por la PWA al encolar sin conexión (RF14); evita duplicados al sincronizar.
+      schema: { type: string, format: uuid }
+    Page: { name: page, in: query, schema: { type: integer, default: 0 } }
+    Size: { name: size, in: query, schema: { type: integer, default: 25, maximum: 100 } }
+  responses:
+    NoAutorizado:
+      description: Token ausente o vencido (401)
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    Prohibido:
+      description: Rol sin permiso para esta operación (403, RBAC)
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    NoEncontrado:
+      description: Código QR o recurso inexistente (404)
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    Conflicto:
+      description: Equipo no disponible o QR duplicado (409)
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    Invalido:
+      description: Datos inválidos o regla de negocio incumplida (422)
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+  schemas:
+    Problem:
+      type: object
+      properties:
+        type: { type: string, example: 'about:blank' }
+        title: { type: string, example: 'Conflicto de estado' }
+        status: { type: integer, example: 409 }
+        detail: { type: string, example: 'EQ-015 está EN MANTENIMIENTO: bloqueado por PA1.' }
+    EstadoEquipo:
+      type: string
+      enum: [DISPONIBLE, ASIGNADO, EN_MANTENIMIENTO, DADO_DE_BAJA]
+    TipoMovimiento:
+      type: string
+      enum: [ENTRADA, SALIDA, DEVOLUCION, DANO, BAJA, AJUSTE]
+    Rol: { type: string, enum: [Administrador, Responsable, Instructor] }
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email, example: 'responsable@siex.pe' }
+        password: { type: string, format: password }
+    LoginResponse:
+      type: object
+      properties:
+        accessToken: { type: string, example: 'eyJhbGciOiJIUzI1NiIs...' }
+        expiraEnSegundos: { type: integer, example: 900 }
+        rol: { $ref: '#/components/schemas/Rol' }
+    Usuario:
+      type: object
+      properties:
+        id: { type: integer, example: 2 }
+        nombre: { type: string, example: 'Rosa Chávez' }
+        email: { type: string, format: email }
+        rol: { $ref: '#/components/schemas/Rol' }
+    UsuarioNuevo:
+      type: object
+      required: [nombre, email, password, rol]
+      properties:
+        nombre: { type: string }
+        email: { type: string, format: email }
+        password: { type: string, format: password }
+        rol: { $ref: '#/components/schemas/Rol' }
+    TipoEquipo:
+      type: object
+      properties:
+        id: { type: integer, example: 1 }
+        nombre: { type: string, example: Arnés }
+        categoria: { type: string, example: 'Protección personal' }
+        stockMinimo: { type: integer, example: 10 }
+        vidaUtilAnios: { type: integer, example: 5 }
+        precioReferencial: { type: number, example: 350 }
+    Equipo:
+      type: object
+      properties:
+        codigoQR: { type: string, example: EQ-001 }
+        tipoId: { type: integer, example: 1 }
+        marca: { type: string, example: 'Petzl Adjama' }
+        serie: { type: string, example: 'SER-2023-4521' }
+        fechaCompra: { type: string, format: date }
+        estado: { $ref: '#/components/schemas/EstadoEquipo' }
+        ubicacion: { type: string, example: 'Almacén A · Estante 1' }
+    EquipoNuevo:
+      type: object
+      required: [tipoId, marca]
+      properties:
+        tipoId: { type: integer }
+        marca: { type: string }
+        serie: { type: string }
+        fechaCompra: { type: string, format: date }
+        ubicacion: { type: string }
+    PaginaEquipos:
+      type: object
+      properties:
+        contenido: { type: array, items: { $ref: '#/components/schemas/Equipo' } }
+        pagina: { type: integer }
+        totalElementos: { type: integer, example: 420 }
+    DetalleSolicitud:
+      type: object
+      required: [tipoId, cantidad]
+      properties:
+        tipoId: { type: integer }
+        cantidad: { type: integer, minimum: 1 }
+    SolicitudNueva:
+      type: object
+      required: [instructorId, actividad, detalles]
+      properties:
+        instructorId: { type: integer, example: 3 }
+        actividad: { type: string, example: 'Canopy / Tirolesa' }
+        detalles: { type: array, minItems: 1, items: { $ref: '#/components/schemas/DetalleSolicitud' } }
+    Solicitud:
+      allOf:
+        - $ref: '#/components/schemas/SolicitudNueva'
+        - type: object
+          properties:
+            id: { type: integer, example: 1001 }
+            estado: { type: string, enum: [PENDIENTE, ATENDIDA, ANULADA] }
+            fecha: { type: string, format: date-time }
+    AsignacionNueva:
+      type: object
+      required: [solicitudId, codigosQR, instructorId]
+      properties:
+        solicitudId: { type: integer, example: 1001 }
+        instructorId: { type: integer, example: 3 }
+        codigosQR:
+          type: array
+          minItems: 1
+          items: { type: string, example: EQ-001 }
+        fechaLimiteDevolucion: { type: string, format: date-time, nullable: true }
+    DetalleAsignacion:
+      type: object
+      properties:
+        codigoQR: { type: string }
+        estadoRetorno: { type: string, nullable: true, enum: [BUENO, CON_DANO, null] }
+        fechaDevolucion: { type: string, format: date-time, nullable: true }
+    Asignacion:
+      type: object
+      properties:
+        id: { type: integer, example: 2001 }
+        instructorId: { type: integer }
+        actividad: { type: string }
+        fechaSalida: { type: string, format: date-time }
+        fechaLimite: { type: string, format: date-time, nullable: true }
+        estado: { type: string, enum: [ACTIVA, CERRADA] }
+        detalles: { type: array, items: { $ref: '#/components/schemas/DetalleAsignacion' } }
+    DevolucionNueva:
+      type: object
+      required: [retornos]
+      properties:
+        retornos:
+          type: object
+          additionalProperties: { type: string, enum: [BUENO, CON_DANO] }
+          example: { EQ-001: BUENO, EQ-002: CON_DANO }
+    DanoNuevo:
+      type: object
+      required: [descripcion, severidad]
+      properties:
+        descripcion: { type: string }
+        severidad: { type: string, enum: [LEVE, MODERADA, GRAVE] }
+        fotoUrl: { type: string, format: uri, nullable: true }
+    Dano:
+      allOf:
+        - $ref: '#/components/schemas/DanoNuevo'
+        - type: object
+          properties:
+            id: { type: integer }
+            codigoQR: { type: string }
+            estado: { type: string, enum: [ABIERTO, RESUELTO, BAJA] }
+            reportadoPor: { type: string }
+            fecha: { type: string, format: date-time }
+    Movimiento:
+      type: object
+      properties:
+        id: { type: integer }
+        codigoQR: { type: string }
+        tipo: { $ref: '#/components/schemas/TipoMovimiento' }
+        usuario: { type: string }
+        detalle: { type: string }
+        fecha: { type: string, format: date-time }
+    StockTipo:
+      type: object
+      properties:
+        tipoId: { type: integer }
+        nombre: { type: string }
+        disponible: { type: integer }
+        asignado: { type: integer }
+        enMantenimiento: { type: integer }
+        dadoDeBaja: { type: integer }
+        stockMinimo: { type: integer }
+    ResultadoAuditoria:
+      type: object
+      properties:
+        contados: { type: integer }
+        faltantes: { type: array, items: { type: string } }
+        fueraAsignados: { type: array, items: { type: string } }
+        enMantenimiento: { type: array, items: { type: string } }
+        sobrantes: { type: array, items: { type: string } }
+    Alerta:
+      type: object
+      properties:
+        nivel: { type: string, enum: [danger, warn] }
+        titulo: { type: string }
+        detalle: { type: string }

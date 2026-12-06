@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SIEX-Inventario · San Ignacio Extremo — Prototipo</title>
+<meta name="description" content="Prototipo funcional de control de equipos de seguridad e inventario para el Parque de Aventuras San Ignacio Extremo.">
+<meta name="theme-color" content="#0e3b2e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%230e3b2e'/><text x='50' y='68' font-size='52' text-anchor='middle' fill='%23ffb703' font-family='Arial' font-weight='bold'>S</text></svg>">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+<!-- ============ LOGIN (RF01 / RNF01) ============ -->
+<section id="loginScreen" class="login-screen">
+  <div class="login-hero">
+    <div class="hero-top">
+      <div class="brand-badge"><span class="nav-ic" data-icon="mountain"></span> SIEX</div>
+      <span class="hero-chip">TOGAF ADM · RESTful · PWA offline</span>
+    </div>
+    <h1>Cada equipo<br>identificado.<br><span>Ninguno perdido sin rastro.</span></h1>
+    <p class="hero-sub">Control de equipos de seguridad e inventario para el Parque de Aventuras <strong>San Ignacio Extremo</strong> — San Ignacio, Cajamarca.</p>
+    <div class="hero-stats">
+      <div><strong>420</strong><small>equipos<br>etiquetados QR</small></div>
+      <div><strong>100%</strong><small>movimientos<br>trazables</small></div>
+      <div><strong>0</strong><small>equipos dañados<br>reasignados</small></div>
+      <div><strong>≤ 3 h</strong><small>auditoría<br>(antes 6–8 h)</small></div>
+    </div>
+    <svg class="hero-mountains" viewBox="0 0 800 260" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M0 210 L150 70 L270 170 L420 40 L560 180 L670 90 L800 200 L800 260 L0 260Z" fill="#0a2e23" opacity=".85"/>
+      <path d="M0 240 L180 130 L330 210 L520 110 L680 210 L800 150 L800 260 L0 260Z" fill="#071f18"/>
+      <circle cx="660" cy="52" r="26" fill="#ffb703" opacity=".9"/>
+      <path d="M420 40 L445 78 L395 78Z" fill="#fff" opacity=".75"/>
+    </svg>
+    <p class="hero-note">Principio PA1 · La seguridad del turista primero: un equipo dañado se bloquea automáticamente y nunca vuelve a entregarse.</p>
+  </div>
+
+  <div class="login-panel">
+    <div class="login-card">
+      <p class="eyebrow">SISTEMA DE INVENTARIO · PROTOTIPO FUNCIONAL</p>
+      <h2>Iniciar sesión</h2>
+      <p class="muted">Autenticación por roles (RF01). JWT simulado de 15 min (RNF01).</p>
+      <form id="loginForm">
+        <label>Correo electrónico
+          <input id="loginEmail" type="email" value="responsable@siex.pe" required autocomplete="username">
+        </label>
+        <label>Contraseña
+          <input id="loginPass" type="password" value="resp123" required autocomplete="current-password">
+        </label>
+        <button class="btn btn-primary btn-block" type="submit">Ingresar al almacén →</button>
+        <p id="loginError" class="error-msg" hidden></p>
+      </form>
+
+      <div class="demo-box">
+        <p><strong>Cuentas de demostración</strong> <span class="muted">(un clic)</span></p>
+        <button type="button" class="demo-account" data-login="admin@siex.pe|admin123">
+          <span class="avatar a-admin">GM</span><span><strong>Gerente General</strong><small>Administrador · aprueba ajustes y bajas</small></span><span class="pill pill-admin">ADMIN</span>
+        </button>
+        <button type="button" class="demo-account" data-login="responsable@siex.pe|resp123">
+          <span class="avatar a-resp">RC</span><span><strong>Rosa Chávez</strong><small>Responsable de control · almacén</small></span><span class="pill pill-resp">RESPONSABLE</span>
+        </button>
+        <button type="button" class="demo-account" data-login="instructor@siex.pe|inst123">
+          <span class="avatar a-inst">MP</span><span><strong>Marco Paredes</strong><small>Instructor · solicita y recibe equipos</small></span><span class="pill pill-inst">INSTRUCTOR</span>
+        </button>
+      </div>
+      <p class="muted small">Prototipo académico — los datos se guardan solo en este navegador (localStorage). Restablezca la demostración desde el menú lateral.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ APP ============ -->
+<div id="app" class="app" hidden>
+  <aside class="sidebar">
+    <div class="side-brand">
+      <div class="logo">S<span>·</span></div>
+      <div><strong>SIEX-Inventario</strong><small>San Ignacio Extremo</small></div>
+    </div>
+
+    <div class="side-user" id="sideUser"></div>
+
+    <nav class="side-nav" id="sideNav">
+      <p class="nav-label">Operación</p>
+      <button data-view="dashboard" class="active"><span class="nav-ic" data-icon="grid"></span><span>Resumen</span></button>
+      <button data-view="asignaciones"><span class="nav-ic" data-icon="scan"></span><span>Asignaciones</span><em class="nav-badge" data-badge="asignaciones"></em></button>
+      <button data-view="devoluciones"><span class="nav-ic" data-icon="undo"></span><span>Devoluciones</span></button>
+      <button data-view="solicitudes"><span class="nav-ic" data-icon="clipboard"></span><span>Solicitudes</span></button>
+      <p class="nav-label">Almacén</p>
+      <button data-view="inventario"><span class="nav-ic" data-icon="package"></span><span>Inventario</span></button>
+      <button data-view="equipos"><span class="nav-ic" data-icon="qr"></span><span>Equipos y QR</span></button>
+      <button data-view="auditoria"><span class="nav-ic" data-icon="clipboard-check"></span><span>Auditoría</span></button>
+      <button data-view="danos"><span class="nav-ic" data-icon="alert-triangle"></span><span>Daños y bajas</span><em class="nav-badge danger" data-badge="danos"></em></button>
+      <p class="nav-label">Control</p>
+      <button data-view="movimientos"><span class="nav-ic" data-icon="history"></span><span>Historial</span></button>
+      <button data-view="alertas"><span class="nav-ic" data-icon="bell"></span><span>Alertas</span><em class="nav-badge warn" data-badge="alertas"></em></button>
+      <button data-view="reportes"><span class="nav-ic" data-icon="chart"></span><span>Reportes y KPI</span></button>
+      <button data-view="usuarios" data-role="Administrador"><span class="nav-ic" data-icon="users"></span><span>Usuarios</span></button>
+    </nav>
+
+    <div class="side-foot">
+      <label class="offline-toggle">
+        <span><span class="nav-ic" data-icon="wifi-off"></span> Modo sin conexión<br><small>RF14 · cola offline e idempotente</small></span>
+        <input type="checkbox" id="offlineToggle">
+        <span class="switch"></span>
+      </label>
+      <button id="syncBtn" class="btn btn-ghost btn-block" hidden><span class="nav-ic" data-icon="refresh"></span> Sincronizar cola <span id="queueCount"></span></button>
+      <button id="resetBtn" class="btn btn-ghost btn-block"><span class="nav-ic" data-icon="rotate-ccw"></span> Restablecer datos demo (420 equipos)</button>
+      <button id="logoutBtn" class="btn btn-outline-light btn-block"><span class="nav-ic" data-icon="logout"></span> Cerrar sesión</button>
+      <p class="side-version">Prototipo v1.0 · /api/v1 · monolito modular REST</p>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <h2 id="viewTitle">Resumen</h2>
+        <p id="viewSub" class="muted">Tablero de indicadores OE1–OE4</p>
+      </div>
+      <div class="top-actions">
+        <span id="connStatus" class="conn ok"> En línea</span>
+        <button class="btn btn-light" id="quickScanBtn"><span class="nav-ic" data-icon="scan"></span> Escanear QR</button>
+        <button class="btn btn-primary" id="quickNewBtn"><span class="nav-ic" data-icon="plus"></span> Nuevo equipo</button>
+      </div>
+    </header>
+
+    <div id="content"></div>
+
+    <footer class="app-foot">
+      SIEX-Inventario — Prototipo funcional derivado del informe de Arquitectura Empresarial (TOGAF ADM, Fases A–H).
+      Cada vista indica el RF que implementa y su endpoint REST <code>/api/v1</code> correspondiente.
+    </footer>
+  </main>
+</div>
+
+<!-- Modal genérico -->
+<div id="modalRoot"></div>
+<div id="toastRoot" class="toast-root" aria-live="polite"></div>
+
+<!-- Modal escáner -->
+<div id="scanModal" class="modal-backdrop" hidden>
+  <div class="modal scan-modal">
+    <div class="modal-head">
+      <h3><span class="nav-ic" data-icon="scan"></span> Escanear código QR</h3>
+      <button class="icon-btn" data-close-scan></button>
+    </div>
+    <p class="muted small">Apunte la cámara al código <code>EQ-NNN</code>. Si el navegador no permite cámara, ingrese el código manualmente o use un equipo de demostración.</p>
+    <div class="scan-zone">
+      <video id="scanVideo" playsinline muted hidden></video>
+      <div id="scanFrame" class="scan-frame"><span></span></div>
+      <p id="scanMsg" class="muted small">Cámara no iniciada.</p>
+    </div>
+    <form id="scanForm" class="scan-form">
+      <input id="scanInput" placeholder="Ej. EQ-001" autocomplete="off" style="text-transform:uppercase">
+      <button class="btn btn-primary" type="submit">Buscar equipo</button>
+    </form>
+    <div class="demo-chips" id="scanDemoChips"></div>
+  </div>
+</div>
+
+<script src="js/app.js"></script>
+</body>
+</html>
