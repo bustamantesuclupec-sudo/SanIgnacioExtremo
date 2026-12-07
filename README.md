@@ -16,12 +16,6 @@ No requiere instalación ni servidor de desarrollo:
 start index.html
 ```
 
-```powershell
-# Opción 2 (recomendada: habilita cámara QR y PWA sin conexión): servidor estático local
-python -m http.server 5173
-# luego abrir http://localhost:5173
-```
-
 El escaneo con cámara (`BarcodeDetector`) requiere contexto seguro: `http://localhost` o HTTPS.
 Sin cámara disponible, el escáner acepta el ingreso manual del código (`EQ-001`) y botones de demostración.
 
